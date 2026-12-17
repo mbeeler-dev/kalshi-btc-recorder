@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+data/
+notes/
+demo_data/
+demo_notes/
+.DS_Store
