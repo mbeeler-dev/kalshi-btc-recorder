@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BTC 15m Recorder</title>
+<style>
+  :root{--bg:#0b0f12;--panel:#11171c;--line:#1f2a31;--txt:#d6e2e8;--mute:#6f8590;--up:#3ddc84;--dn:#ff5a5f;--acc:#5eead4;--warn:#ffc53d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:13px/1.35 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .top{display:flex;gap:28px;align-items:flex-end;padding:12px 18px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .k{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute)}
+  .v{font-size:24px;font-weight:700}
+  .s{font-size:11px;color:var(--mute)}
+  .live{margin-left:auto;text-align:right}
+  .pill{display:inline-block;border:1px solid var(--up);color:var(--up);border-radius:99px;padding:1px 9px;font-size:11px;margin-top:4px}
+  .pill.demo{border-color:var(--warn);color:var(--warn)}
+  .tape{padding:6px 18px;border-bottom:1px solid var(--line);color:var(--mute);white-space:nowrap;overflow:hidden;font-size:11px}
+  .grid{display:grid;grid-template-columns:1fr 380px;gap:12px;padding:12px 18px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px;position:relative}
+  .ph{display:flex;justify-content:space-between;margin-bottom:8px}
+  .ph b{color:var(--acc);font-size:11px;letter-spacing:.06em}
+  canvas{width:100%;display:block}
+  .cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .card{border:1px solid var(--line);border-radius:6px;padding:8px}
+  .card .v{font-size:20px}
+  .prog{grid-column:1/3}
+  .bar{height:5px;background:var(--line);border-radius:3px;margin-top:6px;overflow:hidden}
+  .bar i{display:block;height:100%;background:linear-gradient(90deg,var(--acc),#a78bfa)}
+  .res{display:grid;grid-template-columns:repeat(5,1fr);gap:5px}
+  .cell{border-radius:5px;padding:5px 4px;text-align:center;font-size:10px;border:1px solid}
+  .cell.up{background:#0f2e1d;border-color:#1f6b40;color:var(--up)}
+  .cell.dn{background:#331417;border-color:#7a2a2e;color:var(--dn)}
+  .cell big{display:block;font-size:15px;font-weight:700;color:var(--txt)}
+  .legend{font-size:10px;color:var(--mute);margin-top:6px}
+  .legend span{margin-right:10px}
+  .log{height:190px;overflow:auto;font-size:11px;color:#9fb3bd;white-space:pre}
+  .note{font-size:11px;color:var(--mute);padding:0 18px 16px}
+  @media (max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="top">
+  <div><div class="k">BTC · stand-in</div><div class="v" id="btc">—</div><div class="s" id="btcd">—</div></div>
+  <div><div class="k">Window closes in</div><div class="v" id="left">—</div><div class="s" id="tk">—</div></div>
+  <div><div class="k">Yes (Up) costs</div><div class="v" id="yes">—</div><div class="s">≈ market's chance of Up</div></div>
+  <div><div class="k">Target</div><div class="v" id="tgt">—</div><div class="s" id="dist">—</div></div>
+  <div class="live"><div class="k">Eastern time</div><div class="v" id="clock">—</div><span class="pill" id="pill">● RECORDER LIVE</span></div>
+</div>
+<div class="tape" id="tape">—</div>
+
+<div class="grid">
+  <div class="panel">
+    <div class="ph"><span class="k">BTC this window vs target</span><b id="feeds">—</b></div>
+    <canvas id="chart" height="260"></canvas>
+  </div>
+  <div class="panel">
+    <div class="ph"><span class="k">◆ Scoreboard</span><b>ALL RECORDED WINDOWS</b></div>
+    <div class="cards">
+      <div class="card"><div class="k">Windows</div><div class="v" id="w">0</div><div class="s" id="ud">—</div></div>
+      <div class="card"><div class="k">Up %</div><div class="v" id="upp">—</div><div class="s">coin flip = 50%</div></div>
+      <div class="card"><div class="k">Stand-in agrees</div><div class="v" id="agr">—</div><div class="s" id="agrn">—</div></div>
+      <div class="card"><div class="k">Stand-in gap</div><div class="v" id="gap">—</div><div class="s">avg at open (vs target)</div></div>
+      <div class="card prog"><div class="k">Recording progress (goal: <span id="goal">7</span> days)</div>
+        <div class="v" id="day">Day 0.0 of 7</div><div class="bar"><i id="barf" style="width:0"></i></div>
+        <div class="s" id="phase">Collecting data…</div></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ph"><span class="k">Every window · around the ring = time of day · around the tube = day</span><b id="nw">0 WINDOWS</b></div>
+    <canvas id="ring" height="300"></canvas>
+    <div class="legend"><span style="color:var(--up)">● Up</span><span style="color:var(--dn)">● Down</span><span style="color:var(--warn)">● stand-in missed</span><span style="color:#fff">● now</span></div>
+  </div>
+  <div class="panel">
+    <div class="ph"><span class="k">● Results · latest 35</span><b>YES AT OPEN</b></div>
+    <div class="res" id="res"></div>
+  </div>
+  <div class="panel" style="grid-column:1/-1">
+    <div class="ph"><span class="k">Recorder log</span><b id="lc"></b></div>
+    <div class="log" id="log"></div>
+  </div>
+</div>
+<div class="note">Read-only recorder. "Stand-in" = median of Coinbase/Kraken/Bitstamp; Kalshi settles on CF Benchmarks' BRTI, so small differences are expected. Nothing here is a trading signal.</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const usd = (x,d=2) => x==null ? "—" : "$"+Number(x).toLocaleString(undefined,{minimumFractionDigits:d,maximumFractionDigits:d});
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+let S = null, rot = 0;
+
+function fitCanvas(c){ const r=devicePixelRatio||1, w=c.clientWidth, h=+c.getAttribute("height");
+  if(c.width!==w*r){c.width=w*r;c.height=h*r;c.style.height=h+"px";} const g=c.getContext("2d"); g.setTransform(r,0,0,r,0,0); return [g,w,h]; }
+
+function drawChart(){
+  const [g,w,h]=fitCanvas($("chart")); g.clearRect(0,0,w,h);
+  if(!S||!S.ticks.length) return;
+  const T=S.ticks, tgt=S.current&&S.current.target, ys=T.map(t=>t.btc).concat(tgt?[tgt]:[]);
+  let lo=Math.min(...ys), hi=Math.max(...ys), pad=(hi-lo)*.15||10; lo-=pad; hi+=pad;
+  const X=i=>8+i*(w-80)/Math.max(1,T.length-1), Y=v=>h-12-(v-lo)/(hi-lo)*(h-24);
+  g.strokeStyle=css("--line"); g.fillStyle=css("--mute"); g.font="10px monospace";
+  for(let k=0;k<5;k++){const v=lo+(hi-lo)*k/4; g.beginPath(); g.moveTo(0,Y(v)); g.lineTo(w-70,Y(v)); g.stroke(); g.fillText(Math.round(v).toLocaleString(),w-64,Y(v)+3);}
+  if(tgt){ g.setLineDash([5,4]); g.strokeStyle=css("--warn"); g.beginPath(); g.moveTo(0,Y(tgt)); g.lineTo(w-70,Y(tgt)); g.stroke(); g.setLineDash([]);
+    g.fillStyle=css("--warn"); g.fillRect(w-70,Y(tgt)-8,62,16); g.fillStyle="#000"; g.fillText("target",w-64,Y(tgt)+3); }
+  const grad=g.createLinearGradient(0,0,0,h); grad.addColorStop(0,"rgba(94,234,212,.35)"); grad.addColorStop(1,"rgba(94,234,212,0)");
+  g.beginPath(); T.forEach((t,i)=>i?g.lineTo(X(i),Y(t.btc)):g.moveTo(X(i),Y(t.btc)));
+  g.lineTo(X(T.length-1),h); g.lineTo(X(0),h); g.closePath(); g.fillStyle=grad; g.fill();
+  g.beginPath(); T.forEach((t,i)=>i?g.lineTo(X(i),Y(t.btc)):g.moveTo(X(i),Y(t.btc))); g.strokeStyle=css("--acc"); g.lineWidth=2; g.stroke(); g.lineWidth=1;
+  const last=T[T.length-1], above=!tgt||last.btc>=tgt; g.fillStyle=above?css("--up"):css("--dn");
+  g.fillRect(w-70,Y(last.btc)-8,62,16); g.fillStyle="#000"; g.fillText(Math.round(last.btc).toLocaleString(),w-64,Y(last.btc)+3);
+}
+
+// torus: angle u = time of day, angle v = day index
+function drawRing(){
+  const [g,w,h]=fitCanvas($("ring")); g.clearRect(0,0,w,h);
+  if(!S) return;
+  const W=S.windows, R=Math.min(w,h*1.6)*.3, r=R*.38, cx=w/2, cy=h/2, tilt=1.05;
+  const d0 = W.length? Date.parse(W[0].close)/864e5 : 0;
+  const pts=[];
+  const proj=(u,v)=>{ const x=(R+r*Math.cos(v))*Math.cos(u+rot), y=(R+r*Math.cos(v))*Math.sin(u+rot), z=r*Math.sin(v);
+    const y2=y*Math.cos(tilt)-z*Math.sin(tilt), z2=y*Math.sin(tilt)+z*Math.cos(tilt); return [cx+x, cy+y2, z2]; };
+  // faint wireframe
+  g.strokeStyle="rgba(120,150,160,.10)";
+  for(let k=0;k<24;k++){ g.beginPath(); for(let j=0;j<=24;j++){const [x,y]=proj(k/24*2*Math.PI,j/24*2*Math.PI); j?g.lineTo(x,y):g.moveTo(x,y);} g.stroke(); }
+  const S7 = Math.max(S.score.goal,1);
+  W.forEach(wd=>{ const t=Date.parse(wd.close), dayFrac=((t/864e5)%1+1)%1;
+    const u=dayFrac*2*Math.PI, v=((t/864e5-d0)/S7)*2*Math.PI;
+    const col = wd.stand_in_agrees===false ? css("--warn") : wd.result==="Up"?css("--up"):css("--dn");
+    pts.push([...proj(u,v),col,3]); });
+  if(S.now){ const t=Date.parse(S.now), u=(((t/864e5)%1+1)%1)*2*Math.PI, v=((t/864e5-d0)/S7)*2*Math.PI; pts.push([...proj(u,v),"#fff",5]); }
+  pts.sort((a,b)=>a[2]-b[2]).forEach(([x,y,z,c,s])=>{ g.globalAlpha=.45+.55*(z/r+1)/2; g.fillStyle=c; g.beginPath(); g.arc(x,y,s,0,7); g.fill(); });
+  g.globalAlpha=1;
+}
+
+function render(){
+  if(!S) return;
+  const L=S.last, C=S.current, sc=S.score, now=new Date(S.now);
+  $("pill").textContent = S.demo ? "● DEMO DATA" : "● RECORDER LIVE"; $("pill").className = "pill"+(S.demo?" demo":"");
+  if(L){ $("btc").textContent=usd(L.btc); $("feeds").textContent=`${L.feeds}/3 FEEDS LIVE`;
+    const ya=L.yes_ask, yb=L.yes_bid; $("yes").textContent = ya==null?"—":`${((ya+(yb??ya))/2).toFixed(1)}¢`; }
+  if(C){ $("tk").textContent=C.ticker; $("tgt").textContent=usd(C.target);
+    const left=Math.max(0,(Date.parse(C.close)-now)/1000|0); $("left").textContent=`${String(left/60|0).padStart(2,"0")}:${String(left%60).padStart(2,"0")}`;
+    if(L&&C.target){ const d=L.btc-C.target; $("dist").textContent=`${d>=0?"+":"−"}${usd(Math.abs(d))} ${d>=0?"above":"below"}`; $("dist").style.color=d>=0?css("--up"):css("--dn"); }
+    if(L&&C.open_price){ const d=L.btc-C.open_price; $("btcd").textContent=`${d>=0?"+":"−"}${usd(Math.abs(d))} this window`; $("btcd").style.color=d>=0?css("--up"):css("--dn"); } }
+  $("clock").textContent = now.toLocaleTimeString("en-US",{timeZone:"America/New_York",hour12:false});
+  $("w").textContent=sc.windows; $("ud").textContent=`${sc.up} up · ${sc.down} down`;
+  $("upp").textContent = sc.windows? (100*sc.up/sc.windows).toFixed(1)+"%" : "—";
+  $("agr").textContent = sc.agree_n? (100*sc.agree/sc.agree_n).toFixed(1)+"%" : "—"; $("agrn").textContent=`${sc.agree} of ${sc.agree_n} windows`;
+  $("gap").textContent = sc.gap_avg==null?"—":(sc.gap_avg>=0?"+":"−")+usd(Math.abs(sc.gap_avg));
+  $("goal").textContent=sc.goal; $("day").textContent=`Day ${sc.days.toFixed(1)} of ${sc.goal}`;
+  $("barf").style.width = (100*sc.days/sc.goal)+"%";
+  $("phase").textContent = sc.days>=sc.goal ? "A full week recorded. Ready for phase 3: model + backtest." : "Collecting data…";
+  $("nw").textContent = `${sc.windows} WINDOWS`;
+  $("res").innerHTML = S.windows.slice(-35).reverse().map(w=>{
+    const t=new Date(w.close).toLocaleTimeString("en-US",{timeZone:"America/New_York",hour:"2-digit",minute:"2-digit",hour12:false});
+    return `<div class="cell ${w.result==="Up"?"up":"dn"}">${t} ${w.result==="Up"?"▲":"▼"}<big>${w.yes_at_open==null?"—":Math.round(w.yes_at_open)+"¢"}</big>${w.stand_in_agrees===false?"miss":""}</div>`}).join("");
+  $("tape").textContent = S.windows.slice(-12).reverse().map(w=>new Date(w.close).toLocaleTimeString("en-US",{timeZone:"America/New_York",hour:"2-digit",minute:"2-digit",hour12:false})+(w.result==="Up"?" ▲ ":" ▼ ")+(w.gap_at_open>=0?"+":"")+(w.gap_at_open??"")).join("   ·   ") || "waiting for first settled window…";
+  const lg=$("log"), stick=lg.scrollTop+lg.clientHeight>=lg.scrollHeight-4; lg.textContent=S.log.join("\n"); if(stick) lg.scrollTop=lg.scrollHeight;
+  drawChart();
+}
+
+async function poll(){ try{ S=await (await fetch("/api/state",{cache:"no-store"})).json(); render(); }catch(e){ $("pill").textContent="● OFFLINE"; } }
+poll(); setInterval(poll,2000);
+(function spin(){ rot+=.0025; drawRing(); requestAnimationFrame(spin); })();
+addEventListener("resize",()=>{drawChart();});
+</script>
+</body>
+</html>
